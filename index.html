@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🎣 Câu Cá Tri Thức - Đối Kháng</title>
+    <!-- Thư viện Mammoth.js để đọc file Word (.docx) trực tiếp trên trình duyệt -->
+    <script src="https://cdn.jsdelivr.net/npm/mammoth@1.4.21/mammoth.browser.min.js"></script>
+    <style>
+        /* ================= CƠ BẢN & GIAO DIỆN ================= */
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; overflow: hidden; background-color: #87CEEB; }
+        
+        /* HEADER - BẢNG THỐNG KÊ */
+        #header {
+            position: absolute; top: 0; left: 0; width: 100%; height: 90px;
+            background: rgba(255, 255, 255, 0.95);
+            box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 0 20px; z-index: 10; border-bottom: 3px solid #FFD700;
+        }
+        .logo { font-size: 24px; font-weight: bold; color: #ff5722; text-shadow: 1px 1px 2px #000; display: flex; align-items: center; gap: 10px; }
+        
+        .stats-container { display: flex; gap: 15px; flex: 1; justify-content: center; }
+        .stat-box {
+            background: #f1f2f6; padding: 5px 15px; border-radius: 20px; text-align: center;
+            border: 2px solid #dfe4ea; font-size: 14px; font-weight: bold; color: #2f3542;
+        }
+        .team-1 { border-color: #1e90ff; color: #1e90ff; }
+        .team-2 { border-color: #ff4757; color: #ff4757; }
+        .score { font-size: 20px; font-weight: 900; }
+        
+        .controls { display: flex; gap: 10px; }
+        button {
+            padding: 8px 15px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer;
+            transition: transform 0.1s, filter 0.2s; display: flex; align-items: center; gap: 5px;
+        }
+        button:hover { filter: brightness(1.1); transform: scale(1.05); }
+        button:active { transform: scale(0.95); }
+        .btn-start { background: #2ed573; color: white; }
+        .btn-pause { background: #1e90ff; color: white; }
+        .btn-restart { background: #ffa502; color: white; }
+        .btn-upload { background: #9b59b6; color: white; position: relative; overflow: hidden; }
+        .btn-audio { background: #747d8c; color: white; }
+        #fileInput { position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+
+        /* KHU VỰC GAME (CANVAS) */
+        #gameCanvas { display: block; width: 100vw; height: 100vh; }
+        
+        /* POPUP THÔNG BÁO GIỮA MÀN HÌNH */
+        #centerMessage {
+            position: absolute; top: 30%; left: 50%; transform: translate(-50%, -50%);
+            font-size: 40px; font-weight: 900; color: white; text-shadow: 2px 2px 5px rgba(0,0,0,0.7);
+            opacity: 0; pointer-events: none; transition: opacity 0.5s; z-index: 5; text-align: center;
+        }
+
+        /* MODAL CÂU HỎI & PHẦN THƯỞNG */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.7); display: none; justify-content: center; align-items: center; z-index: 20;
+        }
+        .modal-box {
+            background: white; width: 600px; max-width: 90%; border-radius: 15px; padding: 25px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5); text-align: center; position: relative;
+            transform: scale(0.8); transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .modal-overlay.active { display: flex; }
+        .modal-overlay.active .modal-box { transform: scale(1); }
+        
+        #timerBox { font-size: 30px; font-weight: bold; color: #ff4757; margin-bottom: 10px; }
+        #questionText { font-size: 20px; font-weight: bold; margin-bottom: 20px; color: #2f3542; }
+        .answers { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .answer-btn {
+            background: #f1f2f6; padding: 15px; font-size: 16px; border: 2px solid #dfe4ea;
+            border-radius: 10px; cursor: pointer; text-align: left; transition: all 0.2s;
+        }
+        .answer-btn:hover { background: #dfe4ea; border-color: #a4b0be; }
+        .answer-btn.correct { background: #2ed573 !important; color: white; border-color: #2ed573; }
+        .answer-btn.wrong { background: #ff4757 !important; color: white; border-color: #ff4757; }
+        
+        #rewardIcon { font-size: 80px; margin: 20px 0; }
+        
+        /* BẢNG KẾT THÚC GAME */
+        .end-stats { text-align: left; margin-top: 20px; font-size: 18px; line-height: 1.6; }
+        .win-title { font-size: 30px; color: #ffa502; font-weight: bold; text-transform: uppercase; }
+        
+        #teamIndicator {
+            font-size: 18px; font-weight: bold; padding: 5px 15px; border-radius: 20px;
+            margin-bottom: 15px; display: inline-block;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- GIAO DIỆN HEADER -->
+    <div id="header">
+        <div class="logo">🎣 CÂU CÁ TRI THỨC</div>
+        
+        <div class="stats-container">
+            <div class="stat-box team-1">
+                ĐỘI 1 (Xanh)<br><span class="score" id="score1">0</span>
+            </div>
+            <div class="stat-box team-2">
+                ĐỘI 2 (Đỏ)<br><span class="score" id="score2">0</span>
+            </div>
+            <div class="stat-box">
+                ⏱️ Thời gian<br><span id="timeDisplay" style="color:#e15f41; font-weight:bold;">05:00</span>
+            </div>
+            <div class="stat-box">
+                ✔️ Đúng: <span id="statCorrect">0</span> | ❌ Sai: <span id="statWrong">0</span>
+            </div>
+            <div class="stat-box">
+                🐟 Cá còn: <span id="statFish">20</span><br>
+                ❓ Câu hỏi còn: <span id="statQuestions">0</span>
+            </div>
+        </div>
+
+        <div class="controls">
+            <button class="btn-upload">
+                🟣 Tải file Word (.docx)
+                <input type="file" id="fileInput" accept=".docx">
+            </button>
+            <button class="btn-start" id="btnStart" onclick="startGame()">🟢 Bắt đầu</button>
+            <button class="btn-pause" id="btnPause" onclick="togglePause()">🔵 Tạm dừng</button>
+            <button class="btn-restart" onclick="location.reload()">🟠 Chơi lại</button>
+            <button class="btn-audio" id="btnAudio" onclick="toggleAudio()">🔊 Tắt âm</button>
+        </div>
+    </div>
+
+    <!-- THÔNG BÁO CHÍNH -->
+    <div id="centerMessage">Bắt đầu lượt chơi mới!</div>
+
+    <!-- KHU VỰC CHƠI CHÍNH (CANVAS) -->
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- POPUP CÂU HỎI / PHẦN THƯỞNG / KẾT THÚC -->
+    <div class="modal-overlay" id="modalOverlay">
+        <div class="modal-box">
+            <div id="teamIndicator">Đội 1 Đang Trả Lời</div>
+            <div id="modalContent">
+                <!-- Nội dung sẽ được tiêm vào bằng JavaScript -->
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* ================== MODULE AUDIO (Sản sinh âm thanh) ================== */
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        let soundEnabled = true;
+
+        function playSound(type) {
+            if (!soundEnabled) return;
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+
+            if (type === 'throw') {
+                osc.type = 'sine'; osc.frequency.setValueAtTime(400, audioCtx.currentTime);
+                osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.3);
+                gainNode.gain.setValueAtTime(0.5, audioCtx.currentTime);
+                gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.3);
+            } else if (type === 'catch') {
+                osc.type = 'square'; osc.frequency.setValueAtTime(600, audioCtx.currentTime);
+                gainNode.gain.setValueAtTime(0.2, audioCtx.currentTime);
+                gainNode.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.1);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+            } else if (type === 'correct') {
+                osc.type = 'triangle'; osc.frequency.setValueAtTime(440, audioCtx.currentTime);
+                osc.frequency.setValueAtTime(660, audioCtx.currentTime + 0.1);
+                gainNode.gain.setValueAtTime(0.5, audioCtx.currentTime);
+                gainNode.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.3);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.3);
+            } else if (type === 'wrong') {
+                osc.type = 'sawtooth'; osc.frequency.setValueAtTime(200, audioCtx.currentTime);
+                osc.frequency.setValueAtTime(150, audioCtx.currentTime + 0.2);
+                gainNode.gain.setValueAtTime(0.5, audioCtx.currentTime);
+                gainNode.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.4);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.4);
+            } else if (type === 'reward') {
+                osc.type = 'sine'; osc.frequency.setValueAtTime(523.25, audioCtx.currentTime); // C5
+                osc.frequency.setValueAtTime(659.25, audioCtx.currentTime + 0.1); // E5
+                osc.frequency.setValueAtTime(783.99, audioCtx.currentTime + 0.2); // G5
+                gainNode.gain.setValueAtTime(0.3, audioCtx.currentTime);
+                gainNode.gain.linearRampToValueAtTime(0, audioCtx.currentTime + 0.5);
+                osc.start(); osc.stop(audioCtx.currentTime + 0.5);
+            }
+        }
+
+        function toggleAudio() {
+            soundEnabled = !soundEnabled;
+            document.getElementById('btnAudio').innerText = soundEnabled ? '🔊 Tắt âm' : '🔇 Bật âm';
+        }
+
+        /* ================== MODULE PARSE FILE WORD ================== */
+        let questionBank = [];
+        
+        document.getElementById('fileInput').addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            const reader = new FileReader();
+            reader.onload = function(event) {
+                const arrayBuffer = event.target.result;
+                mammoth.convertToHtml({arrayBuffer: arrayBuffer}).then(function(result){
+                    parseHtmlToQuestions(result.value);
+                }).catch(function(err) {
+                    alert("Lỗi đọc file Word: " + err.message);
+                });
+            };
+            reader.readAsArrayBuffer(file);
+        });
+
+        function parseHtmlToQuestions(html) {
+            questionBank = [];
+            const tempDiv = document.createElement('div');
+            tempDiv.innerHTML = html;
+            
+            const paragraphs = tempDiv.querySelectorAll('p');
+            let currentQuestion = null;
+
+            paragraphs.forEach(p => {
+                let text = p.textContent.trim();
+                if (!text) return;
+
+                // Giả định định dạng file Word: "Câu X:", "A.", "B.", "C.", "D."
+                if (text.toLowerCase().startsWith('câu')) {
+                    if (currentQuestion && currentQuestion.options.length >= 2) {
+                        questionBank.push(currentQuestion);
+                    }
+                    currentQuestion = { q: text, options: [], correctIndex: -1 };
+                } else if (currentQuestion && /^[A-D][\.\:]/.test(text)) {
+                    currentQuestion.options.push(text);
+                    // Kiểm tra in đậm (thẻ <strong> hoặc <b> từ Mammoth)
+                    if (p.querySelector('strong, b')) {
+                        currentQuestion.correctIndex = currentQuestion.options.length - 1;
+                    }
+                }
+            });
+            if (currentQuestion && currentQuestion.options.length >= 2) questionBank.push(currentQuestion);
+
+            alert(`Đã tải thành công ${questionBank.length} câu hỏi!`);
+            document.getElementById('statQuestions').innerText = questionBank.length;
+        }
+
+        /* ================== MODULE GAME (Logic & Canvas) ================== */
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        // Trạng thái Game
+        let gameState = {
+            isRunning: false,
+            isPaused: false,
+            timeLeft: 300, // 5 phút
+            timerInterval: null,
+            fishes: [],
+            particles: [],
+            stats: { correct: 0, wrong: 0, rewards: 0 },
+            waterLevel: 250 // Mực nước cách đỉnh màn hình 250px
+        };
+
+        // Người chơi
+        class Player {
+            constructor(id, color, x, keys) {
+                this.id = id; this.color = color; this.score = 0;
+                this.hookX = x; this.hookY = 100;
+                this.keys = keys;
+                this.speed = 5;
+                this.frozenTime = 0;
+                this.hasCaught = null; // Chứa cá nếu câu dính
+                this.extraTurns = 0;
+            }
+            update() {
+                if (this.frozenTime > 0) { this.frozenTime--; return; }
+                if (this.hasCaught) {
+                    // Nếu dính cá, kéo lên
+                    this.hookY -= this.speed;
+                    this.hasCaught.x = this.hookX;
+                    this.hasCaught.y = this.hookY + 20;
+                    if (this.hookY < gameState.waterLevel - 30) {
+                        triggerEvent(this, this.hasCaught);
+                        this.hasCaught = null;
+                        this.hookY = 100; // Reset lưỡi câu
+                    }
+                    return;
+                }
+                
+                // Điều khiển (chỉ khi không có form popup)
+                if (modalOverlay.style.display === 'flex') return;
+
+                if (keysPressed[this.keys.left] && this.hookX > 50) this.hookX -= this.speed;
+                if (keysPressed[this.keys.right] && this.hookX < canvas.width - 50) this.hookX += this.speed;
+                if (keysPressed[this.keys.down] && this.hookY < canvas.height - 30) this.hookY += this.speed;
+                if (keysPressed[this.keys.up] && this.hookY > 100) this.hookY -= this.speed;
+            }
+            draw() {
+                // Vẽ dây câu (Cong nhẹ khi kéo cá, thẳng khi thả)
+                ctx.beginPath();
+                ctx.moveTo(this.hookX, 0);
+                if (this.hasCaught) {
+                    ctx.quadraticCurveTo(this.hookX - 20, this.hookY / 2, this.hookX, this.hookY);
+                } else {
+                    ctx.lineTo(this.hookX, this.hookY);
+                }
+                ctx.strokeStyle = '#2d3436'; ctx.lineWidth = 2; ctx.stroke();
+
+                // Vẽ phao
+                ctx.fillStyle = 'white'; ctx.beginPath();
+                ctx.arc(this.hookX, this.hookY - 15, 6, 0, Math.PI * 2); ctx.fill();
+                ctx.fillStyle = this.color; ctx.beginPath();
+                ctx.arc(this.hookX, this.hookY - 15, 6, Math.PI, Math.PI * 2); ctx.fill();
+
+                // Vẽ lưỡi câu (Màu của đội)
+                ctx.beginPath();
+                ctx.arc(this.hookX - 5, this.hookY, 8, 0, Math.PI);
+                ctx.lineTo(this.hookX + 3, this.hookY - 10);
+                ctx.strokeStyle = this.color; ctx.lineWidth = 3; ctx.stroke();
+
+                // Hiệu ứng đóng băng
+                if (this.frozenTime > 0) {
+                    ctx.fillStyle = 'rgba(116, 185, 255, 0.5)';
+                    ctx.beginPath(); ctx.arc(this.hookX, this.hookY, 30, 0, Math.PI*2); ctx.fill();
+                    ctx.fillStyle = 'white'; ctx.font = "20px Arial";
+                    ctx.fillText("❄️", this.hookX - 10, this.hookY + 5);
+                }
+            }
+        }
+
+        const p1 = new Player(1, '#1e90ff', canvas.width / 3, { left: 'KeyA', right: 'KeyD', up: 'KeyW', down: 'KeyS' });
+        const p2 = new Player(2, '#ff4757', (canvas.width / 3) * 2, { left: 'ArrowLeft', right: 'ArrowRight', up: 'ArrowUp', down: 'ArrowDown' });
+        const players = [p1, p2];
+
+        // Lớp Cá Bí Ẩn
+        class Fish {
+            constructor() {
+                this.x = Math.random() * canvas.width;
+                this.y = gameState.waterLevel + 50 + Math.random() * (canvas.height - gameState.waterLevel - 100);
+                this.vx = (Math.random() > 0.5 ? 1 : -1) * (1 + Math.random() * 1.5);
+                this.vy = (Math.random() - 0.5) * 0.5;
+                this.width = 60; this.height = 30;
+                this.color = `hsl(${Math.random() * 360}, 80%, 60%)`;
+                this.time = Math.random() * 100;
+                this.isCaught = false;
+                
+                // Phân bổ phần thưởng: 20 cá tổng
+                // 12 câu hỏi, 8 quà (bom, điểm, đóng băng...)
+                const rand = Math.random();
+                if (rand < 0.6) this.type = 'question';
+                else if (rand < 0.65) this.type = '+10';
+                else if (rand < 0.7) this.type = '-10';
+                else if (rand < 0.75) this.type = 'x2';
+                else if (rand < 0.8) this.type = '+turn';
+                else if (rand < 0.85) this.type = 'freeze';
+                else if (rand < 0.9) this.type = 'steal';
+                else if (rand < 0.95) this.type = 'heal';
+                else this.type = 'swap';
+            }
+            update() {
+                if (this.isCaught) return;
+                this.time += 0.1;
+                this.x += this.vx;
+                this.y += this.vy + Math.sin(this.time) * 0.5; // Bơi bồng bềnh
+                
+                // Đổi hướng khi chạm viền
+                if (this.x < -50) this.x = canvas.width + 50;
+                if (this.x > canvas.width + 50) this.x = -50;
+                if (this.y < gameState.waterLevel + 30) this.vy = Math.abs(this.vy);
+                if (this.y > canvas.height - 30) this.vy = -Math.abs(this.vy);
+            }
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                if (this.vx > 0) ctx.scale(-1, 1); // Quay mặt theo hướng bơi
+                if (this.isCaught) ctx.rotate(Math.PI / -4); // Giãy dụa khi bị câu
+
+                // Vẽ thân cá
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.ellipse(0, 0, this.width / 2, this.height / 2, 0, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Vẽ đuôi (lắc)
+                let tailSwing = this.isCaught ? Math.sin(this.time * 5) * 10 : Math.sin(this.time * 2) * 5;
+                ctx.beginPath();
+                ctx.moveTo(-this.width/2 + 5, 0);
+                ctx.lineTo(-this.width/2 - 15, -10 + tailSwing);
+                ctx.lineTo(-this.width/2 - 15, 10 + tailSwing);
+                ctx.fill();
+
+                // Mắt
+                ctx.fillStyle = 'white'; ctx.beginPath(); ctx.arc(15, -5, 5, 0, Math.PI*2); ctx.fill();
+                ctx.fillStyle = 'black'; ctx.beginPath(); ctx.arc(16, -5, 2, 0, Math.PI*2); ctx.fill();
+
+                ctx.restore();
+
+                // Dấu "?" bí ẩn
+                ctx.fillStyle = 'white'; ctx.font = "bold 20px Arial"; ctx.textAlign = 'center';
+                ctx.fillText("?", this.x, this.y + 7);
+            }
+        }
+
+        // Lớp Hạt (Pháo hoa, Bọt nước)
+        class Particle {
+            constructor(x, y, color, type='firework') {
+                this.x = x; this.y = y; this.color = color; this.type = type;
+                this.vx = (Math.random() - 0.5) * 10;
+                this.vy = (Math.random() - 0.5) * 10;
+                this.life = 1.0;
+            }
+            update() {
+                this.x += this.vx; this.y += this.vy;
+                if (this.type === 'firework') this.vy += 0.2; // Trọng lực
+                else if (this.type === 'bubble') this.vy = -2; // Bọt nổi
+                this.life -= 0.02;
+            }
+            draw() {
+                ctx.globalAlpha = this.life;
+                ctx.fillStyle = this.color;
+                ctx.beginPath(); ctx.arc(this.x, this.y, 3, 0, Math.PI*2); ctx.fill();
+                ctx.globalAlpha = 1.0;
+            }
+        }
+
+        // Tạo bọt khí cố định dưới nền
+        let bubbles = [];
+        for(let i=0; i<30; i++) bubbles.push(new Particle(Math.random()*canvas.width, Math.random()*canvas.height, 'rgba(255,255,255,0.4)', 'bubble'));
+
+        // Input người chơi
+        const keysPressed = {};
+        window.addEventListener('keydown', (e) => {
+            keysPressed[e.code] = true;
+            if(["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].indexOf(e.code) > -1) e.preventDefault();
+        });
+        window.addEventListener('keyup', (e) => {
+            keysPressed[e.code] = false;
+        });
+
+        // Loop vẽ
+        let animFrame;
+        function gameLoop() {
+            if (!gameState.isRunning || gameState.isPaused) return;
+
+            // Xóa canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Vẽ Bầu trời & Mặt nước
+            let gradSky = ctx.createLinearGradient(0,0,0,gameState.waterLevel);
+            gradSky.addColorStop(0, '#ffecd2'); gradSky.addColorStop(1, '#fcb69f');
+            ctx.fillStyle = gradSky; ctx.fillRect(0,0,canvas.width, gameState.waterLevel);
+            
+            // Vẽ mặt trời
+            ctx.fillStyle = 'rgba(255,234,0,0.8)';
+            ctx.beginPath(); ctx.arc(100, 100, 50, 0, Math.PI*2); ctx.fill();
+
+            // Vẽ nước
+            let gradWater = ctx.createLinearGradient(0,gameState.waterLevel,0,canvas.height);
+            gradWater.addColorStop(0, '#00a8ff'); gradWater.addColorStop(1, '#0097e6');
+            ctx.fillStyle = gradWater; ctx.fillRect(0,gameState.waterLevel, canvas.width, canvas.height - gameState.waterLevel);
+
+            // Vẽ gợn sóng mặt nước
+            ctx.fillStyle = 'rgba(255,255,255,0.3)';
+            for(let i=0; i<10; i++) {
+                ctx.beginPath();
+                ctx.ellipse((Date.now()/20 + i*100) % canvas.width, gameState.waterLevel, 30, 5, 0, 0, Math.PI*2);
+                ctx.fill();
+            }
+
+            // Cập nhật bọt khí
+            bubbles.forEach(b => {
+                b.update();
+                if (b.y < gameState.waterLevel) { b.y = canvas.height; b.x = Math.random()*canvas.width; }
+                b.draw();
+            });
+
+            // Cập nhật & Vẽ Cá
+            gameState.fishes.forEach(fish => {
+                fish.update(); fish.draw();
+                
+                // Kiểm tra va chạm lưỡi câu
+                players.forEach(p => {
+                    if (!p.hasCaught && !fish.isCaught && p.hookY >= fish.y - 15 && p.hookY <= fish.y + 15 && Math.abs(p.hookX - fish.x) < 30) {
+                        fish.isCaught = true;
+                        p.hasCaught = fish;
+                        playSound('catch');
+                        createParticles(fish.x, fish.y, 'white', 10);
+                    }
+                });
+            });
+
+            // Cập nhật & Vẽ Người chơi
+            players.forEach(p => { p.update(); p.draw(); });
+
+            // Cập nhật Particles
+            for (let i = gameState.particles.length - 1; i >= 0; i--) {
+                let p = gameState.particles[i]; p.update(); p.draw();
+                if (p.life <= 0) gameState.particles.splice(i, 1);
+            }
+
+            animFrame = requestAnimationFrame(gameLoop);
+        }
+
+        function createParticles(x, y, color, count) {
+            for(let i=0; i<count; i++) gameState.particles.push(new Particle(x, y, color, 'firework'));
+        }
+
+        /* ================== MODULE LOGIC TƯƠNG TÁC ================== */
+        let currentResolver = null;
+        const modalOverlay = document.getElementById('modalOverlay');
+        const modalContent = document.getElementById('modalContent');
+        const teamIndicator = document.getElementById('teamIndicator');
+        let questionTimerInterval;
+
+        function showCenterMessage(msg) {
+            const el = document.getElementById('centerMessage');
+            el.innerText = msg; el.style.opacity = 1;
+            setTimeout(() => el.style.opacity = 0, 2000);
+        }
+
+        function updateUI() {
+            document.getElementById('score1').innerText = p1.score;
+            document.getElementById('score2').innerText = p2.score;
+            document.getElementById('statCorrect').innerText = gameState.stats.correct;
+            document.getElementById('statWrong').innerText = gameState.stats.wrong;
+            document.getElementById('statFish').innerText = gameState.fishes.length;
+        }
+
+        // Xử lý khi kéo cá lên khỏi mặt nước
+        function triggerEvent(player, fish) {
+            gameState.fishes = gameState.fishes.filter(f => f !== fish); // Xóa cá khỏi mảng
+            updateUI();
+            
+            teamIndicator.style.backgroundColor = player.color;
+            teamIndicator.style.color = 'white';
+            teamIndicator.innerText = `ĐỘI ${player.id} BẮT ĐƯỢC CÁ!`;
+            
+            modalOverlay.style.display = 'flex';
+            
+            if (fish.type === 'question') {
+                handleQuestion(player);
+            } else {
+                handleReward(player, fish.type);
+            }
+        }
+
+        // Xử lý Phần thưởng
+        function handleReward(player, type) {
+            playSound('reward');
+            gameState.stats.rewards++;
+            let title = "", desc = "", icon = "🎁";
+            
+            switch(type) {
+                case '+10': player.score += 10; title = "+10 Điểm"; desc = "Tuyệt vời!"; break;
+                case '-10': player.score -= 10; title = "Bom! -10 Điểm"; desc = "Xui xẻo!"; icon = "💣"; playSound('wrong'); break;
+                case 'x2': player.score *= 2; title = "Nhân đôi điểm số"; desc = "Đỉnh chóp!"; icon = "🎯"; break;
+                case 'freeze': 
+                    let opp = player.id === 1 ? p2 : p1;
+                    opp.frozenTime = 300; // 5 giây (60fps)
+                    title = "Đóng Băng Đối Thủ"; desc = "Đối phương đứng yên 5s!"; icon = "⏸";
+                    playSound('throw'); break;
+                case '+turn': player.extraTurns++; title = "Thêm 1 lượt sai"; desc = "Miễn nhiễm 1 lần sai!"; icon = "❤️"; break;
+                case 'steal': title = "Cướp điểm"; desc = "Cộng 10 điểm, trừ đối thủ 10 điểm!"; icon = "⚡"; 
+                    player.score += 10; (player.id === 1 ? p2 : p1).score -= 10; break;
+                case 'swap': 
+                    let temp = p1.score; p1.score = p2.score; p2.score = temp;
+                    title = "Hoán Đổi Điểm"; desc = "Trái đất tròn!"; icon = "🎲"; break;
+                default: title = "Lỗi phần thưởng"; break;
+            }
+
+            modalContent.innerHTML = `
+                <div id="rewardIcon">${icon}</div>
+                <h2 style="color:#ff9f43">${title}</h2>
+                <p>${desc}</p>
+                <button onclick="closeModal()" style="margin:20px auto; background:#2ed573; color:white;">Tiếp tục</button>
+            `;
+            createParticles(canvas.width/2, canvas.height/2, player.color, 30);
+            updateUI();
+        }
+
+        // Xử lý Câu hỏi
+        function handleQuestion(player, isSteal = false) {
+            if (questionBank.length === 0) {
+                // Hết câu hỏi trong file -> Tự sinh điểm thay thế
+                handleReward(player, '+10');
+                return;
+            }
+            
+            // Random câu hỏi
+            const qIndex = Math.floor(Math.random() * questionBank.length);
+            const qData = questionBank[qIndex];
+            
+            if (isSteal) {
+                teamIndicator.innerText = `ĐỘI ${player.id} CƠ HỘI CƯỚP ĐÁP ÁN!`;
+                teamIndicator.style.backgroundColor = player.color;
+            }
+
+            let html = `<div id="timerBox">30</div>`;
+            html += `<div id="questionText">${qData.q}</div>`;
+            html += `<div class="answers">`;
+            qData.options.forEach((opt, idx) => {
+                html += `<button class="answer-btn" onclick="checkAnswer(${player.id}, ${idx}, ${qData.correctIndex}, ${qIndex}, ${isSteal})">${opt}</button>`;
+            });
+            html += `</div>`;
+            modalContent.innerHTML = html;
+
+            document.getElementById('statQuestions').innerText = questionBank.length - 1;
+
+            // Bộ đếm 30s
+            let timeLeft = 30;
+            clearInterval(questionTimerInterval);
+            questionTimerInterval = setInterval(() => {
+                timeLeft--;
+                document.getElementById('timerBox').innerText = timeLeft;
+                if (timeLeft <= 0) {
+                    clearInterval(questionTimerInterval);
+                    checkAnswer(player.id, -1, qData.correctIndex, qIndex, isSteal); // Hết giờ = Sai
+                }
+            }, 1000);
+        }
+
+        // Hàm được gắn trên DOM (Global)
+        window.checkAnswer = function(playerId, chosenIdx, correctIdx, qIndex, isSteal) {
+            clearInterval(questionTimerInterval);
+            const player = playerId === 1 ? p1 : p2;
+            const opponent = playerId === 1 ? p2 : p1;
+            const btns = document.querySelectorAll('.answer-btn');
+            
+            if (chosenIdx === correctIdx) {
+                // ĐÚNG
+                playSound('correct');
+                if(chosenIdx >= 0) btns[chosenIdx].classList.add('correct');
+                gameState.stats.correct++;
+                player.score += 20; // 20 điểm cho trả lời đúng
+                createParticles(canvas.width/2, canvas.height/2, player.color, 50);
+                questionBank.splice(qIndex, 1); // Xóa câu đã hỏi
+                
+                setTimeout(() => closeModal(), 1500);
+            } else {
+                // SAI
+                playSound('wrong');
+                if(chosenIdx >= 0) btns[chosenIdx].classList.add('wrong');
+                if(correctIdx >= 0) btns[correctIdx].classList.add('correct'); // Hiện đáp án đúng
+                
+                if (player.extraTurns > 0) {
+                    player.extraTurns--;
+                    alert("Đã dùng 1 Lượt Hồi Sinh (Miễn trừ lỗi)!");
+                    questionBank.splice(qIndex, 1);
+                    setTimeout(() => closeModal(), 1500);
+                    return;
+                }
+
+                gameState.stats.wrong++;
+                
+                if (!isSteal) {
+                    // Cho đối thủ cướp
+                    setTimeout(() => {
+                        handleQuestion(opponent, true);
+                    }, 2000);
+                } else {
+                    // Cả hai sai
+                    questionBank.splice(qIndex, 1);
+                    setTimeout(() => closeModal(), 2000);
+                }
+            }
+            updateUI();
+        };
+
+        window.closeModal = function() {
+            modalOverlay.style.display = 'none';
+            if (gameState.fishes.length === 0 || gameState.timeLeft <= 0) {
+                endGame();
+            }
+        };
+
+        /* ================== QUẢN LÝ VÒNG ĐỜI GAME ================== */
+        function startGame() {
+            if (gameState.isRunning) return;
+            // Dữ liệu mẫu nếu chưa tải file Word
+            if (questionBank.length === 0) {
+                questionBank = [
+                    { q: "HTML là viết tắt của từ gì?", options: ["A. Hyper Text Markup Language", "B. High Text Machine Language", "C. Hyperloop Text", "D. None"], correctIndex: 0 },
+                    { q: "Màu nào trộn với màu vàng ra màu xanh lá?", options: ["A. Đỏ", "B. Xanh dương", "C. Tím", "D. Trắng"], correctIndex: 1 }
+                ];
+                alert("Bạn chưa tải file Word. Hệ thống sẽ sử dụng bộ câu hỏi mẫu (2 câu).");
+            }
+            
+            document.getElementById('btnStart').style.display = 'none';
+            gameState.isRunning = true;
+            
+            // Khởi tạo 20 con cá
+            gameState.fishes = [];
+            for (let i = 0; i < 20; i++) gameState.fishes.push(new Fish());
+            
+            updateUI();
+            showCenterMessage("3... 2... 1... BẮT ĐẦU!");
+            
+            // Đếm ngược thời gian chính
+            gameState.timerInterval = setInterval(() => {
+                if (gameState.isPaused) return;
+                gameState.timeLeft--;
+                let m = Math.floor(gameState.timeLeft / 60);
+                let s = gameState.timeLeft % 60;
+                document.getElementById('timeDisplay').innerText = `${m < 10 ? '0'+m : m}:${s < 10 ? '0'+s : s}`;
+                
+                if (gameState.timeLeft <= 0) endGame();
+            }, 1000);
+            
+            // Fix bug audio context bị block trước gesture
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.togglePause = function() {
+            if (!gameState.isRunning) return;
+            gameState.isPaused = !gameState.isPaused;
+            document.getElementById('btnPause').innerText = gameState.isPaused ? '▶ Tiếp tục' : '🔵 Tạm dừng';
+            showCenterMessage(gameState.isPaused ? "ĐÃ TẠM DỪNG" : "TIẾP TỤC");
+            if (!gameState.isPaused) requestAnimationFrame(gameLoop);
+        };
+
+        function endGame() {
+            gameState.isRunning = false;
+            clearInterval(gameState.timerInterval);
+            
+            let winnerText = "HÒA NHAU!";
+            if (p1.score > p2.score) winnerText = "🏆 ĐỘI 1 CHIẾN THẮNG!";
+            else if (p2.score > p1.score) winnerText = "🏆 ĐỘI 2 CHIẾN THẮNG!";
+            
+            playSound('reward'); playSound('correct');
+            
+            modalContent.innerHTML = `
+                <div class="win-title">${winnerText}</div>
+                <div class="end-stats">
+                    <p><b>Đội 1 (Xanh):</b> ${p1.score} điểm</p>
+                    <p><b>Đội 2 (Đỏ):</b> ${p2.score} điểm</p>
+                    <hr style="margin:10px 0;">
+                    <p>✔️ Tổng câu đúng: ${gameState.stats.correct}</p>
+                    <p>❌ Tổng câu sai: ${gameState.stats.wrong}</p>
+                    <p>🎁 Phần thưởng đã mở: ${gameState.stats.rewards}</p>
+                </div>
+                <button onclick="location.reload()" style="margin-top:20px; background:#ffa502; color:white; font-size:18px; padding:10px 20px;">🔄 Chơi Lại Từ Đầu</button>
+            `;
+            teamIndicator.style.display = 'none';
+            modalOverlay.style.display = 'flex';
+        }
+
+        // Khởi tạo vẽ background lúc chưa bắt đầu
+        let initSky = ctx.createLinearGradient(0,0,0,gameState.waterLevel);
+        initSky.addColorStop(0, '#ffecd2'); initSky.addColorStop(1, '#fcb69f');
+        ctx.fillStyle = initSky; ctx.fillRect(0,0,canvas.width, gameState.waterLevel);
+        
+        let initWater = ctx.createLinearGradient(0,gameState.waterLevel,0,canvas.height);
+        initWater.addColorStop(0, '#00a8ff'); initWater.addColorStop(1, '#0097e6');
+        ctx.fillStyle = initWater; ctx.fillRect(0,gameState.waterLevel, canvas.width, canvas.height - gameState.waterLevel);
+        
+        ctx.fillStyle = 'white'; ctx.font = '30px Arial'; ctx.textAlign = 'center';
+        ctx.fillText("Nhấn BẮT ĐẦU để chơi", canvas.width/2, canvas.height/2 + 50);
+
+        // Responsive khi resize cửa sổ
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        });
+    </script>
+</body>
+</html>
